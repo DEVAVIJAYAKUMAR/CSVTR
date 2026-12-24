@@ -68,7 +68,7 @@ npm run build
 npm run preview
 ```
 
-GitHub Pages deployment for this repository uses the `/claude/` base path when the build runs in GitHub Actions. Local Vite development uses `/`.
+GitHub Pages deployment for this repository uses the `/CSVTR/` base path when the build runs in GitHub Actions. Local Vite development uses `/`.
 
 ## Important limitations
 
