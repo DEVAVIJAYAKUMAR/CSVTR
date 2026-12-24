@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Papa from 'papaparse';
-import {CandlestickSeries,ColorType,createChart,CrosshairMode,type IChartApi,type ISeriesApi,type UTCTimestamp} from 'lightweight-charts';
+import {CandlestickSeries,ColorType,createChart,CrosshairMode,type IChartApi,type Logical,type ISeriesApi,type UTCTimestamp} from 'lightweight-charts';
 import {drawingsStore,tradesStore,sessionsStore,type Candle,type Drawing,type Trade,type Session} from './localStorageStore';
 import {candlesStore} from './indexedDBStore';
 
@@ -64,9 +64,16 @@ export default function App(){
   setDrawings(drawingsStore.getBySymbol(symbol));setDrawingHistory([]);setIndex(0)
  })();return()=>{live=false}},[symbol]);
  useEffect(()=>{setTrades(tradesStore.getAll());setSessions(sessionsStore.getAll())},[]);
- useEffect(()=>{if(!host.current)return;const c=createChart(host.current,{autoSize:true,layout:{background:{type:ColorType.Solid,color:'#090d16'},textColor:'#91a0b5',fontFamily:'Inter,system-ui'},grid:{vertLines:{color:'#172131'},horzLines:{color:'#172131'}},crosshair:{mode:CrosshairMode.Normal},rightPriceScale:{borderColor:'#29364a',scaleMargins:{top:.08,bottom:.1}},timeScale:{borderColor:'#29364a',timeVisible:true,secondsVisible:false,rightOffset:8,barSpacing:9},handleScroll:true,handleScale:true});const s=c.addSeries(CandlestickSeries,{upColor:'#18c98b',downColor:'#ed6269',wickUpColor:'#18c98b',wickDownColor:'#ed6269',borderUpColor:'#18c98b',borderDownColor:'#ed6269'});chart.current=c;series.current=s;barsRef.current=bars.length;const ro=new ResizeObserver(()=>c.timeScale().fitContent());ro.observe(host.current);c.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r===null||!bars.length)return;const n=bars.length-1;const a=Math.max(-2,r.from),b=Math.min(n+2,r.to);if(r.from<a||r.to>b){const from=bars[Math.max(0,Math.ceil(a))]?.time as UTCTimestamp|undefined;const to=bars[Math.min(n,Math.floor(b))]?.time as UTCTimestamp|undefined;if(from!==undefined&&to!==undefined)c.timeScale().setVisibleRange({from,to})}});return()=>{ro.disconnect();c.remove();chart.current=null;series.current=null}},[]);
- useEffect(()=>{if(!series.current)return;series.current.setData(shown);if(index===0)chart.current?.timeScale().fitContent()},[shown,index]);
+ useEffect(()=>{if(!host.current)return;const c=createChart(host.current,{autoSize:true,layout:{background:{type:ColorType.Solid,color:'#090d16'},textColor:'#91a0b5',fontFamily:'Inter,system-ui'},grid:{vertLines:{color:'#172131'},horzLines:{color:'#172131'}},crosshair:{mode:CrosshairMode.Normal},rightPriceScale:{borderColor:'#29364a',scaleMargins:{top:.08,bottom:.1}},timeScale:{borderColor:'#29364a',timeVisible:true,secondsVisible:false,rightOffset:8,barSpacing:9},handleScroll:true,handleScale:true});const s=c.addSeries(CandlestickSeries,{upColor:'#18c98b',downColor:'#ed6269',wickUpColor:'#18c98b',wickDownColor:'#ed6269',borderUpColor:'#18c98b',borderDownColor:'#ed6269'});chart.current=c;series.current=s;barsRef.current=bars.length;const ro=new ResizeObserver(()=>c.timeScale().fitContent());ro.observe(host.current);return()=>{ro.disconnect();c.remove();chart.current=null;series.current=null}},[tab]);
+ useEffect(()=>{if(!series.current)return;series.current.setData(shown);if(index===0)chart.current?.timeScale().fitContent()},[shown,index,tab]);
  useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setIndex(v=>{if(v>=bars.length){setPlaying(false);return v}return v+1}),Math.max(40,1000/speed));return()=>clearInterval(id)},[playing,speed,bars.length]);
+ const [,setViewKey]=useState('');
+ // The SVG overlay is not part of the chart, so re-render it whenever data, zoom, scroll, price scale or size changes.
+ useEffect(()=>{let id=0;const tick=()=>{const c=chart.current,s=series.current,h=host.current;if(c&&s&&h){const r=c.timeScale().getVisibleLogicalRange();setViewKey([r?.from,r?.to,s.coordinateToPrice(0),s.coordinateToPrice(h.clientHeight),h.clientWidth,h.clientHeight].join('|'))}else setViewKey('');id=requestAnimationFrame(tick)};id=requestAnimationFrame(tick);return()=>cancelAnimationFrame(id)},[]);
+ const barSec=mins[tf]*60;
+ // Bar position of a timestamp, even if it is not an exact candle time on this timeframe.
+ const toIndex=(t:number)=>{if(!bars.length||t<bars[0].time)return null;let lo=0,hi=bars.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(bars[m].time<=t)lo=m;else hi=m-1}return lo===bars.length-1?lo+Math.round((t-bars[lo].time)/barSec):lo};
+ const toTime=(i:number)=>i<bars.length?bars[i].time as number:(bars[bars.length-1].time as number)+(i-bars.length+1)*barSec;
  const persistDrawings=async(next:Drawing[])=>{setDrawingHistory(h=>[...h,drawings.map(({id,...x})=>({...x}))].slice(-40));setDrawings(next);drawingsStore.clear();if(next.length)drawingsStore.bulkAdd(next.map(({id,...x})=>x))};
  const undoDrawings=async()=>{if(!drawingHistory.length){say('Nothing to undo');return}const previous=drawingHistory[drawingHistory.length-1];setDrawingHistory(h=>h.slice(0,-1));setDrawings(previous);drawingsStore.clear();if(previous.length)drawingsStore.bulkAdd(previous.map(({id,...x})=>x));say('Last drawing change undone')};
  const deleteCandles=async()=>{const confirmed=window.confirm(`Delete all imported candle data for ${symbol}? This cannot be undone.`);if(!confirmed)return;await candlesStore.clear();setRows([]);setOptionRows(v=>({...v,[symbol]:[]}));setStatus('No local candles available');say('Candle data deleted')};
@@ -80,13 +87,15 @@ const upload=async(f?:File,forSymbol=symbol)=>{if(!f)return;try{const data=await
  const placeDrawing=(point:{time:number;price:number})=>{const pts=[...draft,point];const needed=tool==='hline'?1:tool==='long'||tool==='short'?3:2;if(pts.length<needed){setDraft(pts);say(tool==='long'||tool==='short'?['Select entry price','Select stop-loss price','Select target price'][pts.length]:'Select the second point');return}
   if(tool==='long'&&!(pts[1].price<pts[0].price&&pts[2].price>pts[0].price)){setDraft([]);say('Long RR needs stop below entry and target above entry');return}
   if(tool==='short'&&!(pts[1].price>pts[0].price&&pts[2].price<pts[0].price)){setDraft([]);say('Short RR needs stop above entry and target below entry');return}
+  // Taps on (almost) the same candle would give an invisible sliver, so widen the shape.
+  const last=tool==='rect'?pts[1]:pts[2];
+  if(last&&(tool==='rect'||tool==='long'||tool==='short')){const a=toIndex(pts[0].time),b=toIndex(last.time);if(a!==null&&b!==null&&Math.abs(b-a)<(tool==='rect'?1:5))last.time=toTime(a+12)}
   let d:Drawing;if(tool==='hline')d={symbol,type:'hline',p1:point.price,t1:point.time,createdAt:Date.now()};else if(tool==='long'||tool==='short')d={symbol,type:tool,p1:pts[0].price,p2:pts[2].price,stop:pts[1].price,t1:pts[0].time,t2:pts[2].time,createdAt:Date.now()};else if(tool==='rect'||tool==='trend')d={symbol,type:tool,p1:pts[0].price,p2:pts[1].price,t1:pts[0].time,t2:pts[1].time,createdAt:Date.now()};else return;void persistDrawings([...drawings,d]);setDraft([]);setTool('cursor');say('Drawing saved locally')};
- useEffect(()=>{const c=chart.current;if(!c)return;const click=(p:any)=>{if(tool==='cursor'||!p.point||!series.current)return;const price=series.current.coordinateToPrice(p.point.y);const time=p.time as number|undefined;if(price===null||!time)return;placeDrawing({time,price})};c.subscribeClick(click);return()=>c.unsubscribeClick(click)},[tool,draft,drawings,symbol]);
+ useEffect(()=>{const c=chart.current;if(!c)return;const click=(p:any)=>{if(tool==='cursor'||!p.point||!series.current)return;const price=series.current.coordinateToPrice(p.point.y);const time=(p.time??(p.logical!==undefined&&shown.length?shown[Math.max(0,Math.min(shown.length-1,Math.round(p.logical)))].time:undefined)) as number|undefined;if(price===null||!time)return;placeDrawing({time,price})};c.subscribeClick(click);return()=>c.unsubscribeClick(click)},[tool,draft,drawings,symbol,shown,tab]);
  const drawY=(price:number)=>series.current?.priceToCoordinate(price)??null;
 const drawX=(time:number)=>{
-  const c = chart.current; if(!c) return null;
-  const x = c.timeScale().timeToCoordinate(time as UTCTimestamp);
-  return x !== null ? x : null;
+  const c=chart.current,i=toIndex(time); if(!c||i===null) return null;
+  return c.timeScale().logicalToCoordinate(i as Logical);
 };
 const deleteDrawing=(id:number)=>{
   const next = drawings.filter((d,idx)=>(d.id??idx)!==id);
@@ -115,7 +124,7 @@ useEffect(()=>{
       case 'p2':if(base.p2!==undefined)u={p2:np};break;
       case 't1':u={t1:nt};break;
       case 't2':if(base.t2!==undefined)u={t2:nt};break;
-      case 'move':{const p0=s.coordinateToPrice(drag.sp);if(p0===null)return;const delta=np-p0;u={p1:base.p1+delta,...(base.p2!==undefined?{p2:base.p2+delta}:{}),...(base.stop!==undefined?{stop:base.stop+delta}:{})};break;}
+      case 'move':{const p0=s.coordinateToPrice(drag.sp-r.top);if(p0===null)return;const delta=np-p0;u={p1:drag.p1+delta,...(drag.p2!==undefined?{p2:drag.p2+delta}:{}),...(drag.stop!==undefined?{stop:drag.stop+delta}:{})};break;}
       case 'width':u={t2:base.t2!==undefined?base.t2+(nt-base.t1):nt};break;
     }
     updateDrawing(drag.id,u);
