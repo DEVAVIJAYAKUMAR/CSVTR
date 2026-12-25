@@ -132,7 +132,8 @@ export default function App(){
   window.addEventListener('beforeunload',saveBeforeExit);
   window.addEventListener('pagehide',saveBeforeExit);
   return()=>{window.removeEventListener('beforeunload',saveBeforeExit);window.removeEventListener('pagehide',saveBeforeExit)};
- },[]);\n useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setIndex(v=>{if(v>=bars.length){setPlaying(false);return v}return v+1}),Math.max(40,1000/speed));return()=>clearInterval(id)},[playing,speed,bars.length]);
+ },[]);
+ useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setIndex(v=>{if(v>=bars.length){setPlaying(false);return v}return v+1}),Math.max(40,1000/speed));return()=>clearInterval(id)},[playing,speed,bars.length]);
  const [,setViewKey]=useState('');
  // The SVG overlay is not part of the chart, so re-render it whenever data, zoom, scroll, price scale or size changes.
  useEffect(()=>{let id=0;const tick=()=>{const c=chart.current,s=series.current,h=host.current;if(c&&s&&h){const r=c.timeScale().getVisibleLogicalRange();setViewKey([r?.from,r?.to,s.coordinateToPrice(0),s.coordinateToPrice(h.clientHeight),h.clientWidth,h.clientHeight].join('|'))}else setViewKey('');id=requestAnimationFrame(tick)};id=requestAnimationFrame(tick);return()=>cancelAnimationFrame(id)},[]);
