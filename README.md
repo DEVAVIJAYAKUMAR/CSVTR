@@ -2,6 +2,10 @@
 
 A responsive, local-first charting and paper-replay workspace. It does not connect to a broker or send orders.
 
+## GitHub Pages
+
+This project is configured for `https://DEVAVIJAYAKUMAR.github.io/claude/`. The GitHub Actions workflow builds and deploys the site whenever `main` is updated.
+
 ## Run locally
 
 Requires Node.js 20+.

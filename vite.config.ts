@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  base: process.env.GITHUB_ACTIONS ? "/CSVTR/" : "/",
+  base: process.env.GITHUB_ACTIONS ? "/claude/" : "/",
   plugins: [
     react(),
     VitePWA({
@@ -13,8 +13,8 @@ export default defineConfig({
         name: "Strike Board",
         short_name: "Strike Board",
         description: "Local-first personal trading chart and replay workstation",
-        theme_color: "#080b12",
-        background_color: "#080b12",
+        theme_color: "#ffffff",
+        background_color: "#ffffff",
         display: "standalone",
         start_url: "./",
         icons: [
