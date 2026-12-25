@@ -120,7 +120,7 @@ export default function App(){
    const saved=readChartWorkspace(symbol);
    if(saved?.leftTime!==undefined&&saved.rightTime!==undefined&&bars.length){
     const sameScale=saved.timeframe===tf&&saved.year===year&&saved.logicalFrom!==undefined&&saved.logicalTo!==undefined;
-    const from=sameScale?saved.logicalFrom:timeToLogical(saved.leftTime),to=sameScale?saved.logicalTo:timeToLogical(saved.rightTime);
+    const from=(sameScale?saved.logicalFrom:undefined)??timeToLogical(saved.leftTime),to=(sameScale?saved.logicalTo:undefined)??timeToLogical(saved.rightTime);
     if(to>=from){try{chart.current?.timeScale().setVisibleLogicalRange({from:from as Logical,to:to as Logical})}catch{chart.current?.timeScale().fitContent()}}
     else chart.current?.timeScale().fitContent();
     if(saved.priceRange){try{(series.current.priceScale() as any).setVisibleRange?.(saved.priceRange)}catch{}}
