@@ -9,7 +9,7 @@ type Bar={time:UTCTimestamp;open:number;high:number;low:number;close:number;volu
 const tfs=['1m','2m','3m','5m','15m','30m','1h','4h','1D'];
 const mins:Record<string,number>={'1m':1,'2m':2,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1D':1440};
 const aggByTF:Record<string,Candle[]> = {};
-type ChartWorkspace={symbol:string;timeframe:string;year:string;replayIndex:number;leftTime?:number;rightTime?:number;priceRange?:{from:number;to:number};updatedAt:number};
+type ChartWorkspace={symbol:string;timeframe:string;year:string;replayIndex:number;leftTime?:number;rightTime?:number;logicalFrom?:number;logicalTo?:number;priceRange?:{from:number;to:number};updatedAt:number};
 const WORKSPACE_PREFIX='strike-board-chart-workspace-v1:';
 const ACTIVE_SYMBOL_KEY='strike-board-active-symbol-v1';
 function readActiveSymbol():string{try{return localStorage.getItem(ACTIVE_SYMBOL_KEY)||'NIFTY 50'}catch{return 'NIFTY 50'}}
@@ -70,6 +70,7 @@ export default function App(){
   const snapshot:ChartWorkspace={symbol,timeframe:tf,year,replayIndex:index,
    leftTime:range?timeAt(range.from):previous?.leftTime,
    rightTime:range?timeAt(range.to):previous?.rightTime,
+   logicalFrom:range?.from??previous?.logicalFrom,logicalTo:range?.to??previous?.logicalTo,
    priceRange:priceRange&&Number.isFinite(priceRange.from)&&Number.isFinite(priceRange.to)?priceRange:previous?.priceRange,
    updatedAt:Date.now()};
   try{localStorage.setItem(WORKSPACE_PREFIX+symbol,JSON.stringify(snapshot));localStorage.setItem(ACTIVE_SYMBOL_KEY,symbol)}catch(e){console.error('Chart workspace save failed',e)}
@@ -118,7 +119,8 @@ export default function App(){
   if(restoreViewRef.current){
    const saved=readChartWorkspace(symbol);
    if(saved?.leftTime!==undefined&&saved.rightTime!==undefined&&bars.length){
-    const from=timeToLogical(saved.leftTime),to=timeToLogical(saved.rightTime);
+    const sameScale=saved.timeframe===tf&&saved.year===year&&saved.logicalFrom!==undefined&&saved.logicalTo!==undefined;
+    const from=sameScale?saved.logicalFrom:timeToLogical(saved.leftTime),to=sameScale?saved.logicalTo:timeToLogical(saved.rightTime);
     if(to>=from){try{chart.current?.timeScale().setVisibleLogicalRange({from:from as Logical,to:to as Logical})}catch{chart.current?.timeScale().fitContent()}}
     else chart.current?.timeScale().fitContent();
     if(saved.priceRange){try{(series.current.priceScale() as any).setVisibleRange?.(saved.priceRange)}catch{}}
